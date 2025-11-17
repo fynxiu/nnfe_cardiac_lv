@@ -1,0 +1,15 @@
+# Shared packages (no CPU/GPU differences)
+numpy==1.26.*
+meshio==5.3.*
+pyyaml==6.0.*
+tqdm==4.66.*
+pytest==8.3.*
+pre-commit==3.8.*
+black==24.4.*
+ruff==0.5.*
+matplotlib==3.9.*
+tabulate==0.9.*
+seaborn==0.13.*
+
+# Use shared constraints file for exact locking
+-c constraints.txt

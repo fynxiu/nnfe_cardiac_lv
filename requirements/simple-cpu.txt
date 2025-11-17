@@ -1,0 +1,23 @@
+# Simplified CPU requirements - install without strict constraints
+# Use this if constraint-based approach fails
+
+# Core scientific computing
+numpy
+scipy
+meshio
+pyyaml
+tqdm
+
+# Development tools
+pytest
+black
+ruff
+
+# JAX ecosystem - let pip resolve compatible versions
+jax
+jaxlib  
+flax
+optax
+
+# PyTorch (optional - can be installed separately)
+# torch

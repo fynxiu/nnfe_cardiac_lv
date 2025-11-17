@@ -1,0 +1,22 @@
+# Install shared deps first
+-r base.txt
+
+# Put vendor index before PyPI so CUDA wheels are found
+--index-url https://download.pytorch.org/whl/cu121
+--extra-index-url https://pypi.org/simple
+
+# PyTorch CUDA 12.1 wheel
+torch==2.5.1+cu121
+
+# JAX CUDA installation - latest version with CUDA 12 support
+# As of August 2025, latest is 0.7.1
+jax[cuda12-local]==0.7.1
+
+# JAX ecosystem (versions pinned in constraints.txt)
+flax
+optax
+chex
+absl-py
+
+# Additional HPC utilities
+tensorboardx==2.6.2.2

@@ -1,0 +1,19 @@
+# Install shared deps first
+-r base.txt
+
+# CPU variants for local development
+# All versions pinned in constraints.txt for reproducibility
+
+# PyTorch CPU
+torch
+
+# JAX CPU ecosystem
+jax
+jaxlib
+flax
+optax
+chex
+absl-py
+
+# TensorFlow (needed by Flax checkpoints)
+tensorflow

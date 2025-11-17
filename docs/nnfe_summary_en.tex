@@ -1,0 +1,105 @@
+
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{hyperref}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+
+\title{NN-FE Project Summary and Proposed Approach}
+\author{Team PMG}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Problem Setting}
+We accelerate finite-element (FE) biomechanics on a fixed heart geometry using a neural network that predicts the nodal displacement field $U \in \mathbb{R}^{N \times 3}$ and the per-element augmented-Lagrange multiplier $L_k \in \mathbb{R}^{E}$ (three-field formulation). External loading is a scalar cavity pressure $p_{\mathrm{ext}}$. We focus on near-incompressible myocardium and avoid a pure volumetric penalty.
+
+\paragraph{Two regimes}
+\begin{itemize}
+  \item \textbf{Case-specific (surrogate)}: same geometry/material; fast inference (ms) across loads.
+  \item \textbf{Generalizable}: across geometries; requires mesh-graph features ($X$, connectivity) and shape encoders.
+\end{itemize}
+
+\section{Governing Equations (Total Lagrangian)}
+\begin{align}
+R(U,L_k; p_{\mathrm{ext}}) &= f_{\mathrm{int}}(U,L_k) - f_{\mathrm{ext}}(U; p_{\mathrm{ext}}), \\
+P &= J \big(s_{\mathrm{dev}}(F) + e_p I\big) F^{-T}, \qquad J=\det F, \quad F=\frac{\partial x}{\partial X},\\
+e_p &= \frac{L_k}{\bar{J}} + U'(\bar{J}), \quad \text{with } \bar{J} \text{ the element-mean dilatation}, \\
+t_0 &= -\,p_{\mathrm{ext}}\; J \, F^{-T} n_0 \quad \text{(TL traction)}.
+\end{align}
+Here $s_{\mathrm{dev}}$ is FEBio-like orthotropic deviatoric Cauchy stress; $U'(J)$ is volumetric energy derivative used only in three-field (no global penalty).
+
+\section{Learning Targets}
+Given $p_{\mathrm{ext}}$ (and optionally geometry features), the network predicts
+\begin{equation}
+\widehat{U},\; \widehat{L}_k \quad \Rightarrow \quad \widehat{e}_p = \frac{\widehat{L}_k}{\bar{J}(\widehat{U})} + U'(\bar{J}(\widehat{U})).
+\end{equation}
+
+\section{Architectures}
+\paragraph{(A) GNN on bipartite mesh graph} Nodes (N) carry $\{X,p_{\mathrm{ext}}\}$; Elements (E) carry type and local frames. Message passing N$\leftrightarrow$E yields $\widehat{U}$ on nodes and $\widehat{L}_k$ on elements. Optional Graph U-Net pooling for multi-scale.
+\paragraph{(B) MLP baseline} Flattened features $(p_{\mathrm{ext}}, \text{global stats}) \to$ $\widehat{U}, \widehat{L}_k$; used as ablation (case-specific only).
+\paragraph{(C) Sequential wrapper (optional)} For load/time sequences $\{p^{(t)}\}$, an RNN/Transformer updates a latent state while the spatial head is the GNN. Training can use teacher-forcing or block-wise unrolling.
+
+\section{Loss Design}
+Total loss (weights $\lambda_\bullet \ge 0$):
+\begin{align}
+\mathcal{L} &= \lambda_{\mathrm{res}}\mathcal{L}_{\mathrm{res}}
++ \lambda_{\mathrm{dir}}\mathcal{L}_{\mathrm{dir}}
++ \lambda_{\mathrm{AL}}\mathcal{L}_{\mathrm{AL}}
++ \lambda_{\mathrm{anc}}\mathcal{L}_{\mathrm{anchor}}
++ \lambda_{\mathrm{sm}}\mathcal{L}_{\mathrm{smooth}}
++ \lambda_{\theta}\|\theta\|_2^2.
+\end{align}
+
+\paragraph{Residual (physics)}
+\begin{align}
+\mathcal{L}_{\mathrm{res}} &= \sqrt{\frac{\|R(\widehat{U},\widehat{L}_k; p_{\mathrm{ext}})\|_2^2}{p_{\mathrm{ext}}^2 A_0}}, \qquad
+A_0 = \text{reference area of loaded faces}.
+\end{align}
+
+\paragraph{Dirichlet (essential BC)}
+\begin{align}
+\mathcal{L}_{\mathrm{dir}} &= \frac{1}{|\mathcal{D}|}\sum_{i\in\mathcal{D}}\|\widehat{U}_i-0\|_2^2.
+\end{align}
+
+\paragraph{AL consistency (three-field)}
+\begin{align}
+\mathcal{L}_{\mathrm{AL}} &= \frac{1}{E}\sum_{e=1}^E
+\Big(\widehat{e}_p^{(e)} - \frac{\widehat{L}_k^{(e)}}{\bar{J}^{(e)}(\widehat{U})} - U'(\bar{J}^{(e)}(\widehat{U}))\Big)^2.
+\end{align}
+
+\paragraph{Anchors (few supervised pairs)}
+With a small anchor set $\mathcal{A}$ (e.g., two loads) containing $(U^{\star}, L_k^{\star})$:
+\begin{align}
+\mathcal{L}_{\mathrm{anchor}} &=
+\frac{1}{|\mathcal{A}|}\sum_{(p, U^{\star}, L_k^{\star})\in \mathcal{A}}\Big(
+\alpha_U \|\widehat{U}(p)-U^{\star}\|_2^2 + \alpha_{L}\|\widehat{L}_k(p)-L_k^{\star}\|_2^2\Big).
+\end{align}
+
+\paragraph{Smoothness (load/time)}
+\begin{align}
+\mathcal{L}_{\mathrm{smooth}} &= \frac{1}{T-1}\sum_{t=2}^{T} \Big(
+\beta_U \|\widehat{U}^{(t)}-\widehat{U}^{(t-1)}\|_2^2 + \beta_L \|\widehat{L}_k^{(t)}-\widehat{L}_k^{(t-1)}\|_2^2\Big).
+\end{align}
+
+\section{Training Schedule}
+Multi-load batches $\{p_\ell\}$ per step. Start with higher $\lambda_{\mathrm{anc}}$ for anchors, then anneal while maintaining non-zero $\lambda_{\mathrm{res}}$ (physics) throughout. For sequences, use block unroll of 2--4 steps for joint residual.
+
+\section{Inference}
+Given $p_{\mathrm{ext}}$, predict $(\widehat{U},\widehat{L}_k)$ in one forward pass (case-specific). For geometry generalization, feed mesh features $X$ and connectivity to the GNN.
+
+\section{Implementation Map (current code)}
+\begin{itemize}
+  \item \texttt{loss\_res.residual\_loss}: orchestrates assembly and returns $\mathcal{L}_{\mathrm{res}}$ and metrics.
+  \item \texttt{assemble\_internal\_*}: forms $f_{\mathrm{int}}$ via $P = J(s_{\mathrm{dev}}+pI)F^{-T}$.
+  \item \texttt{assemble\_faces\_pressure\_*}: forms $f_{\mathrm{ext}}$ via $t_0 = -p_{\mathrm{ext}} JF^{-T}n_0$.
+\end{itemize}
+
+\section{Notes}
+We avoid global volumetric penalties in training and rely on the three-field consistency via $L_k$; this mitigates $U$--$p$ drift under low loss while retaining physical interpretability.
+
+\end{document}

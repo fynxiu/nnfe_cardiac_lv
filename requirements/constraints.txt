@@ -1,0 +1,32 @@
+# Pin transitive versions for reproducibility
+# Core scientific computing
+numpy==1.26.4
+scipy==1.14.1
+pandas==2.2.3
+
+# File I/O and utilities
+meshio==5.3.4
+pyyaml==6.0.2
+tqdm==4.66.4
+
+# Development and testing
+pytest==8.3.2
+pre-commit==3.8.0
+black==24.4.2
+ruff==0.5.4
+
+# JAX ecosystem versions (shared across CPU/GPU) 
+# Latest versions as of August 2025
+jax==0.7.1
+# jaxlib version managed by jax[cuda12-local] installation
+flax==0.11.2
+optax==0.2.5
+chex==0.1.91
+absl-py==2.3.1
+
+# PyTorch ecosystem - compatible versions
+torch==2.5.1+cu121
+sympy==1.13.1  # Required by torch
+
+# Optional utilities
+psutil==6.1.0

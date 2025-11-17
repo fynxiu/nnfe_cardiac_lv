@@ -1,0 +1,63 @@
+# Default NNFE Training Configuration
+# This file contains the default parameters for training the neural network finite element model
+
+# Model architecture
+model:
+  hidden_dim: 256        # Hidden layer width for both towers
+  depth: 6              # Number of hidden layers
+  dropout_rate: 0.0     # Dropout rate (0.0 = no dropout)
+  use_ln: false         # Use layer normalization
+
+# Training parameters
+training:
+  num_epochs: 2000      # Total number of training epochs
+  batch_size: 8         # Number of pressure samples per batch
+  learning_rate: 1.0e-3 # Base learning rate
+  warmup_epochs: 100    # Number of warmup epochs for curriculum
+  optimizer: "adamw"    # Optimizer: adamw, adam, or sgd
+  weight_decay: 1.0e-4  # Weight decay for regularization
+  gradient_clip_norm: 1.0  # Gradient clipping norm (null = no clipping)
+
+# Loss component weights (curriculum learning)
+loss_weights:
+  # Residual loss (physics)
+  w_res_initial: 1.0
+  w_res_final: 1.0
+  
+  # Barrier loss (prevent element inversion)
+  w_barrier_initial: 0.0
+  w_barrier_final: 1.0e-3
+  
+  # Anchor losses (supervised learning)
+  w_U_initial: 0.0      # High early, maintained late for drift prevention
+  w_U_final: 1.0
+  w_Lk_initial: 0.0
+  w_Lk_final: 1.0
+
+# Element dilatation barrier
+barrier:
+  eJ_min: 0.5          # Minimum allowed dilatation ratio
+  eJ_max: 2.0          # Maximum allowed dilatation ratio  
+  softness: 50.0       # Barrier softness (higher = sharper)
+
+# Data configuration
+data:
+  mesh_path: "data/1x16x10/p2_1x16x10.feb"  # Path to FEBio mesh file
+  
+  # Pressure loading range
+  pressure_range: [1.0e-4, 10.0]  # [min_pressure, max_pressure]
+  num_pressure_points: 50         # Number of pressure points for training
+  
+  # Anchor data for supervised learning (using 1x16x10 data)
+  anchor_dirs: 
+    - "data/1x16x10/1e-3"
+    - "data/1x16x10/1e-2"
+  anchor_pressures: [1.0e-3, 1.0e-2]
+
+# Monitoring and logging
+monitoring:
+  log_every: 10         # Log progress every N epochs
+  plot_every: 100       # Create plots every N epochs  
+  save_every: 500       # Save metrics every N epochs
+  track_gradients: true # Track gradient statistics
+  patience: 0           # Early stopping patience (0 = disabled)

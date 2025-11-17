@@ -1,0 +1,8 @@
+# Example job list (copy to jobs.yaml and edit)
+jobs:
+  - name: train_grid91
+    cmd: >
+      nnfe/train.py --steps 1000 --ckpt_dir runs/test1
+  - name: train_baseline
+    cmd: >
+      nnfe/train.py --steps 1000 --ckpt_dir runs/test2

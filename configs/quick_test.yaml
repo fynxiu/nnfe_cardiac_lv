@@ -1,0 +1,48 @@
+# Quick Test Configuration for NNFE Training
+# This is a minimal configuration for testing the training pipeline
+
+model:
+  hidden_dim: 64        # Small model for testing
+  depth: 2              # Shallow network
+  dropout_rate: 0.0
+  use_ln: false
+
+training:
+  num_epochs: 50        # Short training for testing
+  batch_size: 4         # Small batch size
+  learning_rate: 1.0e-3
+  warmup_epochs: 10     # Quick warmup
+  optimizer: "adamw"
+  weight_decay: 1.0e-4
+  gradient_clip_norm: 1.0
+
+loss_weights:
+  w_res_initial: 1.0
+  w_res_final: 1.0
+  w_barrier_initial: 0.0
+  w_barrier_final: 1.0e-3
+  w_U_initial: 0.0
+  w_U_final: 1.0
+  w_Lk_initial: 0.0
+  w_Lk_final: 1.0
+
+barrier:
+  eJ_min: 0.5
+  eJ_max: 2.0
+  softness: 50.0
+
+data:
+  mesh_path: "data/1x16x10/p2_1x16x10.feb"
+  pressure_range: [1.0e-3, 1.0e-1]  # Smaller range for testing
+  num_pressure_points: 5             # Fewer pressure points
+  anchor_dirs: 
+    - "data/1x16x10/1e-3"
+    - "data/1x16x10/1e-2"
+  anchor_pressures: [1.0e-3, 1.0e-2]
+
+monitoring:
+  log_every: 5          # More frequent logging for testing
+  plot_every: 20        # More frequent plots
+  save_every: 25        # More frequent saves
+  track_gradients: true
+  patience: 0

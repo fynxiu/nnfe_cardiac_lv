@@ -1,0 +1,106 @@
+
+\documentclass[11pt]{ctexart}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{hyperref}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+
+\title{NN-FE 项目总结与方案说明}
+\author{PMG 团队}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{问题背景}
+目标是在固定心脏几何上，加速有限元（FE）力学：网络直接预测节点位移 $U\in\mathbb{R}^{N\times 3}$ 以及单元级的增强拉格朗日乘子 $L_k\in\mathbb{R}^{E}$（三场法）。外载为腔压 $p_{\mathrm{ext}}$。材料近不可压，训练中不采用全局体积罚式。
+
+\paragraph{两种使用场景}
+\begin{itemize}
+  \item \textbf{特定个体（case-specific）}：几何/材料固定，在多载荷下毫秒级推理。
+  \item \textbf{可泛化（generalizable）}：跨几何泛化，需要将网格几何 $X$ 与连通性作为图特征输入。
+\end{itemize}
+
+\section{控制方程（总拉氏）}
+\begin{align}
+R(U,L_k; p_{\mathrm{ext}}) &= f_{\mathrm{int}}(U,L_k) - f_{\mathrm{ext}}(U; p_{\mathrm{ext}}), \\
+P &= J \big(s_{\mathrm{dev}}(F) + e_p I\big) F^{-T}, \qquad J=\det F, \quad F=\frac{\partial x}{\partial X},\\
+e_p &= \frac{L_k}{\bar{J}} + U'(\bar{J}), \quad \bar{J}\ \text{为单元平均体积比}, \\
+t_0 &= -\,p_{\mathrm{ext}}\; J \, F^{-T} n_0 \quad \text{（TL 牵引）}.
+\end{align}
+其中 $s_{\mathrm{dev}}$ 为 FEBio 风格的各向异性偏应力；$U'(J)$ 为体积能的导数，仅在三场一致性中使用（不启用全局罚项）。
+
+\section{学习目标}
+给定 $p_{\mathrm{ext}}$（以及可选几何特征），网络预测
+\begin{equation}
+\widehat{U},\; \widehat{L}_k \ \Rightarrow\ 
+\widehat{e}_p = \frac{\widehat{L}_k}{\bar{J}(\widehat{U})} + U'(\bar{J}(\widehat{U})).
+\end{equation}
+
+\section{模型结构}
+\paragraph{(A) 二部图 GNN} 节点(N)含 $\{X,p_{\mathrm{ext}}\}$；单元(E)含类型与材料局部坐标。N$\leftrightarrow$E 消息传递后，输出节点 $\widehat{U}$ 与单元 $\widehat{L}_k$。可选 Graph U-Net 做多尺度。
+\paragraph{(B) MLP 基线} 以 $(p_{\mathrm{ext}}, \text{全局统计})$ 为输入，回归 $\widehat{U},\widehat{L}_k$，用于消融（仅适用于 case-specific）。
+\paragraph{(C) 顺序外框（可选）} 对载荷/时间序列 $\{p^{(t)}\}$，用 RNN/Transformer 维护隐状态，空间头使用 GNN；训练可用 teacher-forcing 或块状反向传播。
+
+\section{损失函数}
+总损失（权重 $\lambda_\bullet\ge 0$）
+\begin{align}
+\mathcal{L} &= \lambda_{\mathrm{res}}\mathcal{L}_{\mathrm{res}}
++ \lambda_{\mathrm{dir}}\mathcal{L}_{\mathrm{dir}}
++ \lambda_{\mathrm{AL}}\mathcal{L}_{\mathrm{AL}}
++ \lambda_{\mathrm{anc}}\mathcal{L}_{\mathrm{anchor}}
++ \lambda_{\mathrm{sm}}\mathcal{L}_{\mathrm{smooth}}
++ \lambda_{\theta}\|\theta\|_2^2.
+\end{align}
+
+\paragraph{残差（物理）}
+\begin{align}
+\mathcal{L}_{\mathrm{res}} &= \sqrt{\frac{\|R(\widehat{U},\widehat{L}_k; p_{\mathrm{ext}})\|_2^2}{p_{\mathrm{ext}}^2 A_0}}, \qquad
+A_0 \text{ 为受压面的参考面积}.
+\end{align}
+
+\paragraph{Dirichlet（本征边界）}
+\begin{align}
+\mathcal{L}_{\mathrm{dir}} &= \frac{1}{|\mathcal{D}|}\sum_{i\in\mathcal{D}}\|\widehat{U}_i-0\|_2^2.
+\end{align}
+
+\paragraph{三场一致性（AL）}
+\begin{align}
+\mathcal{L}_{\mathrm{AL}} &= \frac{1}{E}\sum_{e=1}^E
+\Big(\widehat{e}_p^{(e)} - \frac{\widehat{L}_k^{(e)}}{\bar{J}^{(e)}(\widehat{U})} - U'(\bar{J}^{(e)}(\widehat{U}))\Big)^2.
+\end{align}
+
+\paragraph{锚点（少量监督对）}
+小规模锚点集 $\mathcal{A}$（如两组载荷）包含 $(U^{\star}, L_k^{\star})$：
+\begin{align}
+\mathcal{L}_{\mathrm{anchor}} &=
+\frac{1}{|\mathcal{A}|}\sum_{(p, U^{\star}, L_k^{\star})\in \mathcal{A}}\Big(
+\alpha_U \|\widehat{U}(p)-U^{\star}\|_2^2 + \alpha_{L}\|\widehat{L}_k(p)-L_k^{\star}\|_2^2\Big).
+\end{align}
+
+\paragraph{平滑（载荷/时间）}
+\begin{align}
+\mathcal{L}_{\mathrm{smooth}} &= \frac{1}{T-1}\sum_{t=2}^{T} \Big(
+\beta_U \|\widehat{U}^{(t)}-\widehat{U}^{(t-1)}\|_2^2 + \beta_L \|\widehat{L}_k^{(t)}-\widehat{L}_k^{(t-1)}\|_2^2\Big).
+\end{align}
+
+\section{训练日程}
+每步使用多载荷 batch $\{p_\ell\}$；先增大 $\lambda_{\mathrm{anc}}$ 强化锚点，随后退火，同时保持 $\lambda_{\mathrm{res}}>0$ 以维持物理。若为序列，采用 2--4 步块状联合残差。
+
+\section{推理}
+给定 $p_{\mathrm{ext}}$，单次前向得到 $(\widehat{U},\widehat{L}_k)$（case-specific）。若跨几何，需要输入网格几何 $X$ 与连通性到 GNN。
+
+\section{实现对应（当前代码）}
+\begin{itemize}
+  \item \texttt{loss\_res.residual\_loss}：组织装配并返回 $\mathcal{L}_{\mathrm{res}}$ 与指标。
+  \item \texttt{assemble\_internal\_*}：通过 $P = J(s_{\mathrm{dev}}+pI)F^{-T}$ 组装 $f_{\mathrm{int}}$。
+  \item \texttt{assemble\_faces\_pressure\_*}：通过 $t_0 = -p_{\mathrm{ext}} JF^{-T}n_0$ 组装 $f_{\mathrm{ext}}$。
+\end{itemize}
+
+\section{备注}
+训练中不使用全局体积罚式，改以三场一致性（$L_k$）约束，缓解 $U$--$p$ 在低损失下的协同漂移，同时保持物理解读性。
+
+\end{document}

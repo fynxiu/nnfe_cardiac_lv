@@ -1,0 +1,29 @@
+__pycache__/*
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.vscode/*
+*.pdf
+
+.DS_Store
+
+# Experiment tracking database (personal/local)
+experiments.db
+experiments.db-*
+
+# Training outputs (individual runs)
+runs/
+*.pkl
+
+# SLURM job logs
+logs/
+
+# Config files (keep base templates, ignore generated/personal configs)
+configs/*
+!configs/default.yaml
+!configs/quick_test.yaml
+!configs/README.md
+
+# Temporary experimental code (should never be committed)
+temp/
+jobs.yaml
